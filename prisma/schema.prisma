@@ -1,0 +1,156 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum EmployeeRole {
+  specialist
+  backup
+  pod_lead
+}
+
+enum CalendarMode {
+  ALL_365
+  EXCEPT_HOLIDAYS
+  SUNDAYS_AND_HOLIDAYS_OFF
+}
+
+enum AssignmentSource {
+  generated
+  manual
+}
+
+model Pod {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  leadName  String
+  employees Employee[]
+  brands    Brand[]
+}
+
+model Employee {
+  id               String            @id @default(cuid())
+  name             String
+  role             EmployeeRole
+  offDays          Int[]
+  preferredOffDay  Int               @default(0)
+  active           Boolean           @default(true)
+  podId            String?
+  primaryBrandId   String?
+  primaryProcessId String?
+  pod              Pod?              @relation(fields: [podId], references: [id])
+  primaryBrand     Brand?            @relation("PrimaryBrand", fields: [primaryBrandId], references: [id])
+  primaryProcess   Process?          @relation("PrimaryProcess", fields: [primaryProcessId], references: [id])
+  brandSkills      EmployeeBrand[]
+  processSkills    EmployeeProcess[]
+  assignments      Assignment[]
+  leaves           Leave[]
+
+  @@index([podId])
+  @@index([primaryBrandId])
+}
+
+model Brand {
+  id              String          @id @default(cuid())
+  name            String          @unique
+  code            String          @unique
+  calendarMode    CalendarMode    @default(ALL_365)
+  weekdayRequired Boolean         @default(true)
+  weekendRequired Boolean         @default(true)
+  podId           String?
+  pod             Pod?            @relation(fields: [podId], references: [id])
+  primaryStaff    Employee[]      @relation("PrimaryBrand")
+  skills          EmployeeBrand[]
+  assignments     Assignment[]
+
+  @@index([podId])
+}
+
+model Process {
+  id           String            @id @default(cuid())
+  name         String            @unique
+  code         String            @unique
+  weekdayMin   Int
+  weekendMin   Int
+  primaryStaff Employee[]        @relation("PrimaryProcess")
+  skills       EmployeeProcess[]
+  assignments  Assignment[]
+}
+
+model Holiday {
+  id    String   @id @default(cuid())
+  date  DateTime @unique @db.Date
+  name  String
+}
+
+model EmployeeBrand {
+  employeeId String
+  brandId    String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  brand      Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@id([employeeId, brandId])
+}
+
+model EmployeeProcess {
+  employeeId String
+  processId  String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  process    Process  @relation(fields: [processId], references: [id], onDelete: Cascade)
+
+  @@id([employeeId, processId])
+}
+
+model Leave {
+  id                 String   @id @default(cuid())
+  employeeId         String
+  employee           Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  startDate          DateTime @db.Date
+  endDate            DateTime @db.Date
+  reason             String
+  appliedAfterRoster Boolean  @default(false)
+
+  @@index([employeeId, startDate, endDate])
+}
+
+model Assignment {
+  id         String           @id @default(cuid())
+  date       DateTime         @db.Date
+  employeeId String
+  brandId    String
+  processId  String
+  source     AssignmentSource
+  employee   Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  brand      Brand            @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  process    Process          @relation(fields: [processId], references: [id], onDelete: Cascade)
+
+  @@unique([date, employeeId])
+  @@unique([date, brandId])
+  @@index([date, processId])
+}
+
+model RosterMonth {
+  id            String    @id @default(cuid())
+  year          Int
+  month         Int
+  status        String    @default("draft")
+  generatedAt   DateTime  @default(now())
+  podApprovedAt DateTime?
+  publishedAt   DateTime?
+
+  @@unique([year, month])
+}
+
+model RosterChangeLog {
+  id        String   @id @default(cuid())
+  year      Int
+  month     Int
+  date      DateTime
+  brandName String
+  summary   String
+  createdAt DateTime @default(now())
+}
